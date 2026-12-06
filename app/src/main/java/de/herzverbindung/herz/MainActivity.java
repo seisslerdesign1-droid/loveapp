@@ -34,6 +34,8 @@ public class MainActivity extends Activity {
     static volatile Runnable onChange = null;
 
     private static final int PINK = Color.rgb(233, 30, 99);
+    /** Die Benachrichtigungs-Frage darf nur einmal kommen, sonst flackert der Bildschirm. */
+    private static boolean notifAsked = false;
     private long lastSend = 0;
     private ScrollView scroll;
     private HeartView heartView;
@@ -53,11 +55,7 @@ public class MainActivity extends Activity {
         visible = true;
         onChange = () -> runOnUiThread(this::render);
         if (!Prefs.getCode(this).isEmpty()) {
-            if (Build.VERSION.SDK_INT >= 33
-                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
-            }
+            askNotificationsOnce();
             startHeartService();
         }
         render();
@@ -76,6 +74,16 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         startHeartService();
         render();
+    }
+
+    private void askNotificationsOnce() {
+        if (Build.VERSION.SDK_INT >= 33
+                && !notifAsked
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            notifAsked = true;
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
     }
 
     private void startHeartService() {
@@ -160,11 +168,7 @@ public class MainActivity extends Activity {
     }
 
     private void onPaired() {
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
-        }
+        askNotificationsOnce();
         startHeartService();
         render();
     }
@@ -261,8 +265,10 @@ public class MainActivity extends Activity {
 
         root.addView(setupButton("Benachrichtigungen", notificationsOk(), v -> {
             if (Build.VERSION.SDK_INT >= 33
+                    && !notifAsked
                     && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                     != PackageManager.PERMISSION_GRANTED) {
+                notifAsked = true;
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
             } else {
                 open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
