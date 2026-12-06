@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "HerzApp"
 include ':app'
+include ':liste'

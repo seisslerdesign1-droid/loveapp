@@ -26,17 +26,20 @@ jobs:
       - name: APK bauen
         run: gradle assembleDebug --no-daemon
 
-      - name: APK als Download bereitstellen
+      - name: APKs als Download bereitstellen
         uses: actions/upload-artifact@v4
         with:
-          name: Herz-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: APKs
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            liste/build/outputs/apk/debug/liste-debug.apk
 
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk Herz.apk
-          gh release create "apk-${{ github.run_number }}" Herz.apk \
-            --title "Herz APK ${{ github.run_number }}" \
-            --notes "Fertige APK zum Installieren auf Android."
+          cp liste/build/outputs/apk/debug/liste-debug.apk Listen.apk
+          gh release create "apk-${{ github.run_number }}" Herz.apk Listen.apk \
+            --title "APKs ${{ github.run_number }}" \
+            --notes "Fertige APKs zum Installieren auf Android: Herz.apk und Listen.apk."
