@@ -1,1 +1,41 @@
-package de.herzverbindung.herz;\n\nimport java.io.OutputStream;\nimport java.net.HttpURLConnection;\nimport java.net.URL;\nimport java.nio.charset.StandardCharsets;\n\n/** Sendet Nachrichten über ntfy.sh. */\nfinal class Net {\n    static final String BASE = \"https://ntfy.sh/\";\n\n    private Net() {}\n\n    /** Blockierend – nicht im UI-Thread aufrufen. */\n    static boolean send(String topic, String body) {\n        HttpURLConnection c = null;\n        try {\n            c = (HttpURLConnection) new URL(BASE + topic).openConnection();\n            c.setRequestMethod(\"POST\");\n            c.setConnectTimeout(8000);\n            c.setReadTimeout(8000);\n            c.setDoOutput(true);\n            c.setRequestProperty(\"Title\", \"Herz\");\n            c.setRequestProperty(\"Priority\", \"min\");\n            byte[] data = body.getBytes(StandardCharsets.UTF_8);\n            try (OutputStream os = c.getOutputStream()) {\n                os.write(data);\n            }\n            int code = c.getResponseCode();\n            return code >= 200 && code < 300;\n        } catch (Exception e) {\n            return false;\n        } finally {\n            if (c != null) c.disconnect();\n        }\n    }\n\n    static boolean sendHeart(String topic, String deviceId) {\n        return send(topic, \"H|\" + deviceId);\n    }\n}\n
+package de.herzverbindung.herz;
+
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+/** Sendet Nachrichten über ntfy.sh. */
+final class Net {
+    static final String BASE = "https://ntfy.sh/";
+
+    private Net() {}
+
+    /** Blockierend – nicht im UI-Thread aufrufen. */
+    static boolean send(String topic, String body) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(BASE + topic).openConnection();
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setDoOutput(true);
+            c.setRequestProperty("Title", "Herz");
+            c.setRequestProperty("Priority", "min");
+            byte[] data = body.getBytes(StandardCharsets.UTF_8);
+            try (OutputStream os = c.getOutputStream()) {
+                os.write(data);
+            }
+            int code = c.getResponseCode();
+            return code >= 200 && code < 300;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    static boolean sendHeart(String topic, String deviceId) {
+        return send(topic, "H|" + deviceId);
+    }
+}
