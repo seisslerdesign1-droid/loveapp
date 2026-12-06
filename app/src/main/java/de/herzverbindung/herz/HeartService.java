@@ -8,8 +8,11 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -28,20 +31,25 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Haelt eine dauerhafte Verbindung zum Partner-Kanal und reagiert auf Nachrichten. */
 public class HeartService extends Service {
     static final String CH_STATUS = "status";
-    static final String CH_HEART = "heart";
+    // neuer Kanal, weil sich Vibration bei bestehenden Kanaelen nicht mehr aendern laesst
+    static final String CH_HEART = "heart2";
     static final int ID_STATUS = 1;
     static final int ID_HEART = 2;
     static final int ID_INFO = 3;
+    static final long[] PATTERN = {0, 130, 110, 230, 650, 130, 110, 230};
 
     private Thread worker;
     private AtomicBoolean stopFlag;
     private volatile HttpURLConnection conn;
     private String currentTopic = "";
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private volatile int heartSeq = 0;
 
     @Override
     public void onCreate() {
         super.onCreate();
         NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.deleteNotificationChannel("heart"); // alter Kanal ohne Vibration
 
         NotificationChannel status = new NotificationChannel(
                 CH_STATUS, "Verbindung", NotificationManager.IMPORTANCE_MIN);
@@ -50,7 +58,8 @@ public class HeartService extends Service {
 
         NotificationChannel heart = new NotificationChannel(
                 CH_HEART, "Herzen", NotificationManager.IMPORTANCE_HIGH);
-        heart.enableVibration(false); // Vibration machen wir selbst
+        heart.enableVibration(true);
+        heart.setVibrationPattern(PATTERN);
         heart.setSound(null, null);
         heart.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(heart);
@@ -262,7 +271,9 @@ public class HeartService extends Service {
                 .setAutoCancel(true)
                 .build();
         try {
-            getSystemService(NotificationManager.class).notify(id, n);
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            nm.cancel(id);
+            nm.notify(id, n);
         } catch (Exception ignored) {
         }
     }
@@ -271,6 +282,7 @@ public class HeartService extends Service {
 
     @SuppressWarnings("deprecation")
     private void onHeart() {
+        // Jedes Herz muss vibrieren, auch wenn die alte Benachrichtigung noch da ist
         vibrateHeartbeat(this);
 
         // Bildschirm kurz aufwecken
@@ -296,13 +308,26 @@ public class HeartService extends Service {
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(pi)
                 .setFullScreenIntent(pi, true)
+                .setOnlyAlertOnce(false)
                 .setAutoCancel(true)
                 .setTimeoutAfter(20000)
                 .build();
+        final NotificationManager nm = getSystemService(NotificationManager.class);
+        final int seq = ++heartSeq;
         try {
-            getSystemService(NotificationManager.class).notify(ID_HEART, n);
+            nm.cancel(ID_HEART); // frisch posten, damit das System jedes Mal neu meldet
+            nm.notify(ID_HEART, n);
         } catch (Exception ignored) {
         }
+        // Benachrichtigung nach 30 s selbst entfernen, damit nichts dauerhaft blinkt
+        mainHandler.postDelayed(() -> {
+            if (seq == heartSeq) {
+                try {
+                    nm.cancel(ID_HEART);
+                } catch (Exception ignored) {
+                }
+            }
+        }, 30000);
 
         // Direkt oeffnen, wenn erlaubt (App im Vordergrund oder "ueber anderen Apps anzeigen")
         try {
@@ -313,6 +338,8 @@ public class HeartService extends Service {
         }
     }
 
+    /** Vibriert als Alarm, damit es auch im Hintergrund und im Lautlos-Modus ankommt. */
+    @SuppressWarnings("deprecation")
     static void vibrateHeartbeat(Context c) {
         try {
             Vibrator v;
@@ -322,8 +349,12 @@ public class HeartService extends Service {
             } else {
                 v = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
             }
-            long[] pattern = {0, 130, 110, 230, 650, 130, 110, 230};
-            v.vibrate(VibrationEffect.createWaveform(pattern, -1));
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            v.cancel();
+            v.vibrate(VibrationEffect.createWaveform(PATTERN, -1), attrs);
         } catch (Exception ignored) {
         }
     }
